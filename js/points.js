@@ -28,3 +28,7 @@ function funnel(month, until=today()){
  const rate=(n,d)=>d?100*n/d:null;
  return {p:cohort.length,req:requested.length,inter:interviewed.length,wins:won.length,allWins:allWon.length,direct:allWon.length-won.length,requestRate:rate(requested.length,cohort.length),interviewRate:rate(interviewed.length,requested.length),winRate:rate(won.length,interviewed.length),overall:rate(allWon.length,cohort.length)};
 }
+
+// 日別と月別を混同せず、実際の活動レコードを一意に集計する。
+function missionCounts(period,monthly=false){const matches=d=>typeof d==='string'&&(monthly?monthOf(d)===period:d===period);return [['アポイント予定を確定する','appointments','book',1],['提案を3件実施する','proposals','offer',3],['自分から案件を探す','acquisitions','outreach',1]].map(([name,g,k,target])=>{const ids=new Set(db[g].filter(r=>matches(r.date)&&(g!=='acquisitions'||r.method!=='受動')).map(r=>r.id));for(const e of db.events)if(e.group===g&&e.key===k&&matches(e.date)&&db[g].some(r=>r.id===e.record))ids.add(e.record);return {name,count:ids.size,target}})}
+function proposalProfit(r){const sale=Number(r.sale),cost=Number(r.cost);if(r.sale==null||r.sale===''||r.cost==null||r.cost===''||!Number.isFinite(sale)||!Number.isFinite(cost))return ['',''];return [sale-cost,sale>0?Number(((sale-cost)/sale*100).toFixed(2)):'']}

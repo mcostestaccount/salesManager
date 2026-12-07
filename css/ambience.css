@@ -21,3 +21,19 @@ body.noChartMotion .chartGrowX,body.noChartMotion .chartGrowY,body.noChartMotion
 @media(prefers-reduced-motion:reduce){.world,.ambientSeason i,.chartGrowX,.chartGrowY,.chartReveal,.chartFunnel{animation:none!important;transition:none!important}.ambientSeason i{opacity:.2}}
 @media(max-width:600px){#ambientControls{width:100%;justify-content:flex-end}#ambientControls button{padding:6px 8px}header{gap:8px}.headtools{width:100%}}
 body.officeMode .lunaParticles,body.officeMode .lunaAura{opacity:0!important;animation:none!important}body.officeMode .lunaText .typed-source{opacity:1}body.officeMode .lunaText .typed-layer{display:none}body.officeMode .lunaWin .lunaPortrait{box-shadow:none!important}
+
+/* v1.5: preserve the original Osaka illustration and true transparent badges. */
+.world,body.officeMode .world{inset:0!important;transform:none!important;background:#091426 url('../assets/command-lounge.webp?v=1.5') center center / contain no-repeat!important;filter:none!important;transition:none!important}
+.world:after,body.officeMode .world:after{background:none!important;opacity:0!important}
+.ambientSeason,body.officeMode .ambientSeason{opacity:.18}
+.panel:not(.lunaPanel),body.officeMode .panel:not(.lunaPanel),.lunaText,.archiveCard{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+:root{--glass:linear-gradient(135deg,rgba(35,58,88,.79),rgba(13,31,57,.86) 55%,rgba(29,49,79,.78))}
+body.officeMode{--glass:linear-gradient(135deg,rgba(31,49,74,.88),rgba(16,30,51,.91))}
+.rankEmblem,.rankNode:not(.reached) .rankEmblem{background:transparent!important;opacity:1!important;filter:none!important;mix-blend-mode:normal!important;mask-image:none!important;-webkit-mask-image:none!important;border:0!important;box-shadow:none!important}
+.rankNode .rankEmblem.tiny{width:64px;height:64px}
+.rankNode{color:var(--node);gap:5px}
+.rankNode b,.rankNode.reached b{background:transparent;border:0;clip-path:none;color:var(--node);height:auto;width:auto;line-height:1.2;font-weight:800}
+.rankNode.now b{background:transparent;color:var(--node);filter:none}
+.rankNode.now .rankEmblem{filter:drop-shadow(0 0 5px var(--node))!important}
+.rankNode small{color:#f3f7ff;font-weight:700}
+@media(max-width:600px){.rankNode .rankEmblem.tiny{width:40px;height:40px}}

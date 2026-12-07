@@ -1,0 +1,30 @@
+// 集計は活動日ベース。比較対象は当月途中なら前月同日まで。
+function analyzeMonth(month, asOf=today()){
+ const prev=shiftMonth(month,-1), current=month===monthOf(asOf), last=x=>new Date(+x.slice(0,4),+x.slice(5),0).getDate(), cutoff=x=>x+'-'+String(current?Math.min(+asOf.slice(-2),last(x)):last(x)).padStart(2,'0');
+ function collect(x){const end=cutoff(x), es=db.events.filter(e=>monthOf(e.date)===x&&e.date<=end), count=k=>es.filter(e=>e.key===k).length, records=k=>db.proposals.filter(r=>es.some(e=>e.key===k&&e.record===r.id)), margin=rs=>{const sale=rs.reduce((n,r)=>n+Number(r.sale||0),0),cost=rs.reduce((n,r)=>n+Number(r.cost||0),0);return sale?(sale-cost)/sale*100:null};const cohort=records('offer'), wins=records('win'), reached=k=>cohort.filter(r=>db.events.some(e=>e.record===r.id&&e.key===k&&e.date<=end)).length;const periods=[0,0,0];es.filter(e=>['book','meet','offer','outreach','focus'].includes(e.key)).forEach(e=>periods[Math.min(2,Math.floor((+e.date.slice(-2)-1)/10))]++);return {end,total:es.reduce((n,e)=>n+e.points,0),a:count('meet'),newA:count('newClient'),book:count('book'),p:cohort.length,req:count('request'),inter:count('interview'),wins:wins.length,cohortReq:reached('request'),cohortWins:reached('win'),margin:margin(wins),proposalMargin:margin(cohort),profit:wins.reduce((n,r)=>n+Number(r.sale||0)-Number(r.cost||0),0),outreach:count('outreach'),focus:count('focus'),activeFocus:es.filter(e=>e.key==='focus'&&db.acquisitions.some(r=>r.id===e.record&&r.method!=='受動')).length,periods,days:new Set(es.filter(e=>e.points>0).map(e=>e.date)).size,has:es.length>0};}
+ const s=collect(month),p=collect(prev), t=db.settings, plans=[], observations=[], fmtN=n=>Number(n.toFixed(1)), delta=(a,b,unit='件')=>!p.has?'前月の記録なし':a===b?'前月と同じ':`前月${current?'同日':''}比 ${a>b?'+':''}${fmtN(a-b)}${unit}`;
+ const pace=current?businessDays(month,+asOf.slice(-2))/Math.max(1,businessDays(month)):1;
+ if(!s.has)plans.push({title:'記録を始める',body:'まずはアポイントや提案を1件登録しましょう。まだ活動の傾向は判断できません。'});
+ else {
+ if(s.a<t.goalA*pace)plans.push({title:'アポイントを確保',body:'既存顧客の近況確認を含め、次の営業日に1件予定を確定してみましょう。'});
+ if(!s.newA&&(!current||pace>=.3))plans.push({title:'新しい接点を作る',body:'新規アポイントがまだありません。交流会や紹介、休眠顧客への連絡を候補にしましょう。'});
+ if(s.p<t.goalP*pace)plans.push({title:'提案機会を増やす',body:'注力案件と要員の条件を照合し、質を維持したまま提案候補を1件探しましょう。'});
+ if(s.p>=5&&s.cohortReq/s.p<.3)plans.push({title:'提案の精度を確認',body:'面談依頼率が30%未満です。回答待ちも含むため、まず案件条件・スキル・単価の一致と回答状況を確認しましょう。'});
+ if(s.proposalMargin!==null&&s.proposalMargin<t.goalMargin)plans.push({title:'利益率を確認',body:`提案利益率は${fmtN(s.proposalMargin)}%。目標${t.goalMargin}%との差を確認し、単価交渉や仕入条件を検討しましょう。`});
+ if(s.outreach>=2&&!s.activeFocus)plans.push({title:'案件獲得から注力へ',body:'能動営業は記録されていますが、能動獲得の注力案件はまだありません。条件と要員候補を確認しましょう。'});
+ if(s.outreach<t.goalQ*pace)plans.push({title:'能動的な案件開拓',body:'電話・メールなどで案件の有無を確認する時間を1枠確保しましょう。'});
+ const fk=funnel(month,s.end);
+ if(fk.interviewRate!==null&&fk.req>=3&&fk.interviewRate<60)plans.push({title:'面談までの調整を改善',body:'面談依頼から実施までの割合が低めです。候補日を複数提示し、要員側の意思確認を先に済ませると調整の負担を減らせます。'});
+ if(fk.winRate!==null&&fk.inter>=3&&fk.winRate<35)plans.push({title:'面談後の受注を改善',body:'面談後の受注率が低めです。面談前に顧客が重視する条件を確認し、終了後は見送り理由を聞き、次の提案に反映しましょう。'});
+ if(s.p>=t.goalP*pace&&s.focus===0)plans.push({title:'次月の案件を準備',body:'提案は進んでいますが注力案件の記録がありません。結果を待つ時間に次の案件候補を確認する時間を15分確保しましょう。'});
+ if(p.has&&s.p>p.p&&s.proposalMargin!==null&&p.proposalMargin!==null&&s.proposalMargin<p.proposalMargin-2)plans.push({title:'量と利益のバランス',body:'提案数が増える一方で利益率が低下しています。数量だけを追わず、案件ごとに許容利益率を先に決めておくと判断しやすくなります。'});
+ if(!plans.length)plans.push({title:'現在のペースを維持',body:'目標に対して順調です。未回答の提案を確認し、次月の案件候補も準備しましょう。'});
+ }
+ const pending=db.proposals.filter(r=>['提案中','面談依頼','結果待ち（面談実施済み）'].includes(r.status)&&(!r.answer||r.answer<asOf)&&daysBetween(r.follow||r.statusDate||r.date,asOf)>=t.warningDays).length;
+ if(current&&pending)plans.unshift({title:'未回答のフォロー',body:`確認が必要な提案が${pending}件あります。相手の回答予定を確認し、次の連絡日を決めましょう。`});
+ const phaseLabels=['月初（1〜10日）','中旬（11〜20日）','下旬（21日以降）'];const max=Math.max(...s.periods);let trend=max?`${phaseLabels[s.periods.indexOf(max)]}に活動記録が最も多く、${max}件でした。`:'活動時期の傾向はまだ判断できません。';if(current)trend+=' 今月は途中のため、残りの期間とは比較できません。';
+ const kpi=funnel(month,s.end), rank=rankOf(s.total), next=thresholds()[ranks.indexOf(rank)+1];const rate=s.p?s.cohortWins/s.p*100:null;const rateText=rate===null?'算出対象なし':fmtN(rate)+'%';const marginText=n=>n===null?'算出対象なし':fmtN(n)+'%';
+ const sections=[['総合成績',`${month.replace('-','年')}月の${current?'途中経過':'成績'}は${s.total}ポイント、${rank}ランクです。${delta(s.total,p.total,'ポイント')}。${next?`次のランクまで${next-s.total}ポイントです。`:'最高ランクに到達しました。'}`],['アポイント',`実施${s.a}件、新規${s.newA}件。${delta(s.a,p.a)}。${s.a&&s.newA===0?'既存・休眠顧客との接点が中心です。新しい接点も検討しましょう。':'関係維持と新規開拓のバランスを確認しましょう。'}`],['提案・成約',`提案${s.p}件、面談実施${s.inter}件、成約${s.wins}件。提案数は${delta(s.p,p.p)}。提案月起点の面談依頼率は${marginText(kpi.requestRate)}、面談率は${marginText(kpi.interviewRate)}、面談経由の受注率は${marginText(kpi.winRate)}です。全提案からの受注率は${rateText}です。未回答も含む途中の値です。`],['利益',`提案利益率（単価加重）は${marginText(s.proposalMargin)}、成約利益率は${marginText(s.margin)}。成約月額利益は${fmtN(s.profit)}万円です。${s.proposalMargin!==null&&p.proposalMargin!==null?`提案利益率は前月比較で${fmtN(s.proposalMargin-p.proposalMargin)}ポイント変化しました。`:''}`],['案件獲得',`能動営業${s.outreach}件、注力案件${s.focus}件、うち能動経由${s.activeFocus}件。注力案件は${delta(s.focus,p.focus)}。`],['活動時期',`${trend} 活動日数は${s.days}日です。成果が出た日と、成果につながる行動をした日は必ずしも同じではありません。`],['次の行動',plans.slice(0,3).map(v=>v.body).join(' ')+' 数字は自分を責めるためではなく、次の行動を選ぶために使いましょう。']];
+ return {s,p,plans,sections,trend,rank,current,delta,rateText};
+}
+function reportVisual(a,i){const s=a.s,p=a.p,k=funnel(monthOf(s.end),s.end);let rows=[[["今月",s.total],["前月",p.total]],[["実施",s.a],["新規",s.newA]],[["提案",k.p],["面談依頼",k.req],["面談",k.inter],["受注",k.wins]],[["提案利益率",s.proposalMargin??0],["成約利益率",s.margin??0]],[["能動営業",s.outreach],["注力案件",s.focus]],s.periods.map((v,j)=>[['月初','中旬','下旬'][j],v]),[]][i]||[];let max=Math.max(1,...rows.map(x=>x[1]));return `<div class="reportVisual">${rows.map(([n,v])=>`<div class="lineitem"><span>${n}</span><b>${Number(v.toFixed(1))}${i===3?'%':''}</b></div><div class="bar"><i style="width:${Math.max(0,v/max*100)}%"></i></div>`).join('')}</div>`}
